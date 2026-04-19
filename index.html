@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="ar" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>ICU Heroes - PB840 Simulator</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#00e5ff">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="ICU Heroes">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <script>
+      if('serviceWorker' in navigator &&
+         location.protocol==='https:' &&
+         !location.hostname.includes('claudeusercontent')){
+        window.addEventListener('load',()=>
+          navigator.serviceWorker.register('./sw.js').catch(()=>{})
+        );
+      }
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&family=Roboto+Condensed:wght@400;700&display=swap');
+
+        *{ box-sizing:border-box; margin:0; padding:0; user-select:none; }
+
+        html, body {
+            width:100%; height:100%;
+            background:#020406;
+            overflow:hidden;
+            font-family:'Roboto Condensed','Cairo',sans-serif;
+        }
+
+        /* ===== SCREENS ===== */
+        .app-screen{
+            display:none; position:fixed; inset:0;
+            width:100vw; height:100vh;
+            flex-direction:column;
+            justify-content:center; align-items:center;
+            background:#020406;
+        }
+        .app-screen.active{ display:flex; }
+
+        /* ===== START ===== */
+        .start-btn{
+            background:#0055ff; color:#fff;
+            font-size:clamp(1.4rem, 4vw, 2.5rem);
+            font-weight:bold; font-family:'Cairo';
+            padding:clamp(14px,3vw,20px) clamp(30px,6vw,60px);
+            border:2px solid #00e5ff; border-radius:50px;
+            cursor:pointer; box-shadow:0 0 20px rgba(0,229,255,.5); transition:.3s;
+        }
+        .start-btn:hover{ background:#00e5ff; color:#000; transform:scale(1.05); }
+
+        /* ===== SPLASH ===== */
+        .splash-text{
+            font-size:clamp(2rem, 6vw, 4rem);
+            font-weight:bold; color:#00e5ff; text-align:center;
+            text-shadow:0 0 20px #0055ff; opacity:0;
+            animation:welcomeAnim 5s ease-in-out forwards;
+            padding:0 20px;
+        }
+        .splash-sub{
+            font-size:clamp(1rem, 3vw, 1.5rem);
+            color:#fff; margin-top:10px; font-family:'Cairo';
+            opacity:0; animation:welcomeAnim 5s ease-in-out forwards; animation-delay:.5s;
+        }
+        @keyframes welcomeAnim{
+            0%  {opacity:0;transform:scale(.8);filter:blur(5px);}
+            20% {opacity:1;transform:scale(1.1);filter:blur(0);}
+            80% {opacity:1;transform:scale(1);filter:blur(0);}
+            100%{opacity:0;transform:scale(1.5);filter:blur(10px);}
+        }
+
+        /* ===== PATIENT SCREEN ===== */
+        #patientScreen{ overflow-y:auto; justify-content:flex-start; padding:clamp(12px,3vw,20px); }
+        .patients-container{
+            width:100%; max-width:1000px; background:#0a121c;
+            padding:clamp(16px,3vw,30px); border-radius:15px; border:2px solid #1a3a5a;
+        }
+        .patients-container h1{
+            color:#00e5ff; font-family:'Cairo'; text-align:right;
+            margin-bottom:16px; font-size:clamp(1.2rem,3vw,1.8rem);
+        }
+        .patients-header{ display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; gap:10px; flex-wrap:wrap; }
+        .search-bar{
+            flex:1; min-width:120px; padding:clamp(10px,2vw,14px);
+            border-radius:8px; border:1px solid #00e5ff;
+            background:#05080c; color:#fff;
+            font-size:clamp(.9rem,2vw,1.1rem); font-family:'Cairo';
+            text-align:right; direction:rtl;
+        }
+        .search-bar:focus{ outline:none; box-shadow:0 0 12px rgba(0,229,255,.3); }
+        .add-btn{
+            background:#00e676; color:#000; font-weight:bold;
+            padding:clamp(10px,2vw,14px) clamp(16px,3vw,25px);
+            border:none; border-radius:8px;
+            font-size:clamp(.9rem,2vw,1.1rem); cursor:pointer; font-family:'Cairo'; white-space:nowrap;
+        }
+        .patients-grid{
+            display:grid;
+            grid-template-columns:repeat(3,1fr);
+            gap:clamp(10px,2vw,18px);
+            max-height:50vh; overflow-y:auto; direction:rtl;
+        }
+        /* TABLET portrait */
+        @media(max-width:768px){ .patients-grid{ grid-template-columns:repeat(2,1fr); } }
+        /* PHONE */
+        @media(max-width:480px){ .patients-grid{ grid-template-columns:1fr; } }
+
+        .patient-card{
+            background:#112233; padding:clamp(14px,2vw,20px);
+            border-radius:10px; border:1px solid #1a3a5a;
+            text-align:center; cursor:pointer; position:relative; transition:.2s;
+        }
+        .patient-card:hover{ border-color:#00e5ff; transform:translateY(-3px); }
+        .patient-name{ font-size:clamp(1.1rem,2.5vw,1.4rem); color:#00e5ff; font-weight:bold; font-family:'Cairo'; margin-bottom:5px; }
+        .patient-scen{ color:#8b9bb4; font-size:clamp(.75rem,1.5vw,.95rem); font-weight:bold; }
+        .del-btn{
+            position:absolute; top:8px; left:8px;
+            background:#ff1744; color:white; border:none;
+            width:26px; height:26px; border-radius:50%;
+            font-weight:bold; cursor:pointer; font-size:.75rem;
+        }
+        .footer-btns{ margin-top:16px; display:flex; gap:12px; flex-wrap:wrap; }
+        .footer-btns button{
+            padding:clamp(8px,2vw,10px) clamp(18px,3vw,28px);
+            background:none; border-radius:6px;
+            cursor:pointer; font-family:'Cairo';
+            font-size:clamp(.85rem,2vw,1rem); font-weight:bold;
+        }
+
+        /* ===== VENT SCREEN ===== */
+        #ventScreen{ padding:clamp(4px,1vw,8px); justify-content:center; align-items:center; }
+
+        .ventilator-casing{
+            background:#d4d8db; padding:clamp(6px,1vw,10px);
+            border-radius:10px; width:100%;
+            max-width:1400px;
+            height:calc(100vh - clamp(8px,2vw,16px));
+            display:flex;
+            box-shadow:inset 0 0 10px #000, 0 6px 16px rgba(0,0,0,.5);
+            border:clamp(3px,0.5vw,5px) solid #bdc3c7;
+        }
+        .vent-screen-inner{
+            background:#000033; width:100%; height:100%;
+            display:flex; flex-direction:column;
+            border:2px solid #555; overflow:hidden;
+        }
+
+        /* TOP READINGS */
+        .top-readings{
+            background:#000; display:flex;
+            border-bottom:2px solid #555; padding:4px; flex-shrink:0;
+        }
+        .mode-indicator{
+            background:#d35400; color:#fff;
+            font-size:clamp(1.2rem,3vw,2.2rem);
+            font-weight:bold; padding:6px clamp(8px,2vw,16px);
+            display:flex; align-items:center; justify-content:center;
+            min-width:clamp(45px,6vw,65px); font-family:monospace;
+        }
+        .readings-grid{
+            display:grid; grid-template-columns:repeat(7,1fr);
+            flex:1; gap:2px; background:#222;
+        }
+        .read-box{
+            background:#000; display:flex; flex-direction:column;
+            justify-content:center; align-items:center; padding:3px;
+        }
+        .read-label{ color:#aaa; font-size:clamp(.55rem,1.2vw,.75rem); font-weight:bold; }
+        .read-label sub{ font-size:.5rem; }
+        .read-val{
+            color:#fff; font-weight:bold; line-height:1; font-family:monospace;
+            font-size:clamp(1rem,3vw,2rem);
+        }
+
+        /* WAVEFORMS */
+        .waveforms{
+            flex:1; background:#000; display:flex; flex-direction:column;
+            border-bottom:2px solid #555; padding:5px; gap:5px; min-height:0;
+        }
+        .wave-box{ flex:1; position:relative; border:1px solid #1a1a2e; min-height:40px; }
+        .wave-box canvas{ position:absolute; inset:0; width:100%!important; height:100%!important; }
+        .wave-label{ position:absolute; top:4px; left:8px; font-size:clamp(.7rem,1.5vw,.9rem); font-weight:bold; z-index:1; }
+
+        /* BOTTOM SETTINGS */
+        .bottom-settings{
+            background:#000055; padding:clamp(5px,1vw,8px);
+            display:flex; flex-direction:column; flex-shrink:0;
+        }
+        .settings-header{
+            display:flex; align-items:center; color:#fff;
+            font-weight:bold; font-size:clamp(.7rem,1.5vw,.95rem);
+            margin-bottom:4px; border-bottom:2px solid #fff;
+            padding-bottom:3px; gap:clamp(10px,2vw,25px);
+            white-space:nowrap; overflow:hidden;
+        }
+        .settings-grid{
+            display:grid; grid-template-columns:repeat(7,1fr);
+            gap:clamp(2px,0.5vw,4px);
+        }
+        .set-box{
+            background:#000088; border:2px solid #aaa; color:#fff;
+            padding:clamp(4px,1vw,8px) 2px;
+            display:flex; flex-direction:column;
+            justify-content:center; align-items:center;
+            cursor:pointer;
+            height:clamp(55px,9vh,80px);
+            transition:.15s;
+        }
+        .set-box:hover{ background:#0000aa; border-color:#fff; }
+        .set-box.gray{ background:#444; border-color:#666; }
+        .set-label{ font-size:clamp(.6rem,1.2vw,.85rem); font-weight:bold; color:#ccc; }
+        .set-label sub{ font-size:.5rem; }
+        .set-val{
+            font-weight:bold; line-height:1; margin-top:3px; font-family:monospace;
+            font-size:clamp(1.1rem,2.5vw,1.8rem);
+        }
+        .set-val.sm{ font-size:clamp(.8rem,1.5vw,1.1rem); margin-top:8px; }
+
+        .action-bar{
+            display:flex; gap:clamp(3px,1vw,5px); margin-top:5px;
+            height:clamp(30px,5vh,40px); align-items:center;
+        }
+        .alarm-banner{
+            background:#d35400; color:#fff; min-width:clamp(140px,20vw,220px);
+            display:flex; align-items:center; padding:0 8px;
+            font-weight:bold; border:2px solid #000;
+            font-size:clamp(.65rem,1.5vw,.9rem); height:100%;
+        }
+        .info-btn{
+            background:transparent; border:1px solid; padding:3px 8px;
+            border-radius:3px; font-family:'Cairo',sans-serif;
+            cursor:pointer; font-size:clamp(.7rem,1.5vw,.85rem); font-weight:bold; color:inherit;
+        }
+        /* على الموبايل الصغير نخبي زراير الشكر */
+        @media(max-width:480px){ .info-btn{ display:none; } }
+        .exit-btn{
+            background:#ff1744; color:#fff; border:2px solid #aa0000;
+            font-weight:bold; padding:3px clamp(10px,2vw,18px); cursor:pointer;
+            font-family:'Cairo'; margin-left:auto; height:100%;
+            font-size:clamp(.7rem,1.5vw,.9rem);
+        }
+
+        /* ===== MODALS ===== */
+        .modal{
+            display:none; position:fixed; inset:0;
+            background:rgba(0,0,0,.88); z-index:9999;
+            justify-content:center; align-items:center; padding:10px;
+        }
+        .modal.open{ display:flex; }
+        .modal-content{
+            background:#d4d8db; padding:clamp(14px,3vw,20px);
+            border:3px solid #555; text-align:center;
+            width:100%; max-width:480px; max-height:90vh;
+            overflow-y:auto; position:relative;
+        }
+        .modal-header{
+            background:#000088; color:#fff; padding:10px;
+            font-size:clamp(1.1rem,3vw,1.3rem); font-weight:bold;
+            margin:clamp(-14px,-3vw,-20px) clamp(-14px,-3vw,-20px) 16px; font-family:'Cairo';
+        }
+        .modal-header.green{ background:#00e676; color:#000; }
+        input[type=range]{ width:100%; margin:18px 0; accent-color:#000088; height:10px; }
+        .modal-val-display{
+            font-size:clamp(2.5rem,8vw,3.5rem); font-weight:bold; color:#000; font-family:monospace;
+            background:#fff; border:2px solid #555; padding:8px; margin:8px 0;
+        }
+        .modal-btns{ display:flex; justify-content:space-between; gap:10px; margin-top:16px; }
+        .btn-cancel{ background:#ccc; color:#000; border:2px solid #888; padding:clamp(10px,2vw,13px); font-weight:bold; cursor:pointer; flex:1; font-family:'Cairo'; font-size:clamp(.9rem,2vw,1rem); }
+        .btn-accept{ background:#0055ff; color:#fff; border:2px solid #0033aa; padding:clamp(10px,2vw,13px); font-weight:bold; cursor:pointer; flex:1; font-family:'Cairo'; font-size:clamp(.9rem,2vw,1rem); }
+        .scen-btn{
+            background:#fff; color:#000; border:2px solid #888;
+            padding:clamp(9px,2vw,11px); font-weight:bold; cursor:pointer; width:100%;
+            font-family:'Roboto Condensed',sans-serif; font-size:clamp(.9rem,2vw,1rem);
+            transition:.2s; margin-bottom:7px;
+        }
+        .scen-btn:hover{ background:#000088; color:#fff; border-color:#000088; }
+        .modal-input{
+            width:100%; padding:clamp(10px,2vw,13px); margin:10px 0;
+            font-size:clamp(1rem,2.5vw,1.1rem);
+            font-family:'Cairo'; border:2px solid #888; border-radius:4px;
+        }
+        .modal-select{
+            width:100%; padding:clamp(10px,2vw,13px);
+            font-size:clamp(1rem,2.5vw,1.1rem);
+            font-family:'Roboto Condensed',sans-serif; font-weight:bold;
+            margin-bottom:14px; border:2px solid #888;
+        }
+
+        /* ===== PHONE PORTRAIT SPECIFIC ===== */
+        @media(max-width:480px) and (orientation:portrait){
+            /* على الموبايل الرأسي نصغر الأرقام أكثر */
+            .read-val{ font-size:.9rem !important; }
+            .set-val{ font-size:1rem !important; }
+            .set-box{ height:50px !important; }
+            .mode-indicator{ font-size:1.1rem !important; min-width:38px !important; }
+            .alarm-banner{ min-width:100px !important; font-size:.6rem !important; }
+            .readings-grid{ grid-template-columns:repeat(4,1fr); }
+            /* نخبي 3 readings الأخيرة على الموبايل */
+            .read-box:nth-child(n+5){ display:none; }
+        }
+
+        /* ===== SCROLLBAR ===== */
+        ::-webkit-scrollbar{ width:5px; }
+        ::-webkit-scrollbar-track{ background:#05080c; }
+        ::-webkit-scrollbar-thumb{ background:#1a3a5a; border-radius:4px; }
+    </style>
+</head>
+<body>
+
+<!-- START -->
+<section id="startScreen" class="app-screen active">
+    <button class="start-btn" onclick="startApp()">START SYSTEM</button>
+</section>
+
+<!-- SPLASH -->
+<section id="splashScreen" class="app-screen">
+    <div class="splash-text">Welcome to ICU Heroes</div>
+    <div class="splash-sub">Advanced Ventilator Simulation Platform</div>
+</section>
+
+<!-- PATIENTS -->
+<section id="patientScreen" class="app-screen">
+    <div class="patients-container">
+        <h1>وحدة العناية المركزة (ICU)</h1>
+        <div class="patients-header">
+            <button class="add-btn" onclick="openModal('addPatientModal')">اضافة مريض +</button>
+            <input type="text" id="searchInput" class="search-bar"
+                   placeholder="ابحث عن اسم المريض..." onkeyup="renderPatients()">
+        </div>
+        <div class="patients-grid" id="patientsGrid"></div>
+        <div class="footer-btns">
+            <button style="color:#00e5ff;border:1px solid #00e5ff;" onclick="openModal('thanksModal')">كلمة شكر</button>
+            <button style="color:#00e676;border:1px solid #00e676;" onclick="openModal('teamModal')">فريق العمل</button>
+        </div>
+    </div>
+</section>
+
+<!-- VENT -->
+<section id="ventScreen" class="app-screen">
+    <div class="ventilator-casing">
+        <div class="vent-screen-inner">
+
+            <div class="top-readings">
+                <div class="mode-indicator" id="modeIndicator">C</div>
+                <div class="readings-grid">
+                    <div class="read-box"><div class="read-label">P<sub>PEAK</sub></div><div class="read-val" id="monPeak">0</div></div>
+                    <div class="read-box"><div class="read-label">P<sub>MEAN</sub></div><div class="read-val" id="monPmean">0</div></div>
+                    <div class="read-box"><div class="read-label">PEEP</div><div class="read-val" id="monPeepAct">0</div></div>
+                    <div class="read-box"><div class="read-label">I:E</div><div class="read-val" id="monIE" style="font-size:1.6rem;">1:2.0</div></div>
+                    <div class="read-box"><div class="read-label">f<sub>TOT</sub></div><div class="read-val" id="monRR">0</div></div>
+                    <div class="read-box"><div class="read-label">V<sub>TE</sub></div><div class="read-val" id="monVte">0</div></div>
+                    <div class="read-box"><div class="read-label">V<sub>E TOT</sub></div><div class="read-val" id="monMv">0.0</div></div>
+                </div>
+            </div>
+
+            <div class="waveforms">
+                <div class="wave-box"><div class="wave-label" style="color:#ffee58;">P</div><canvas id="pChart"></canvas></div>
+                <div class="wave-box"><div class="wave-label" style="color:#00e676;">F</div><canvas id="fChart"></canvas></div>
+                <div class="wave-box"><div class="wave-label" style="color:#00e5ff;">V</div><canvas id="vChart"></canvas></div>
+            </div>
+
+            <div class="bottom-settings">
+                <div class="settings-header">
+                    <span id="activePatientName">PATIENT: -</span>
+                    <span id="dispModeHeader">A/C</span>
+                    <span id="dispTypeHeader">VC</span>
+                </div>
+                <div class="settings-grid">
+                    <div class="set-box" id="btnVt" onclick="openControl('vt')">
+                        <div class="set-label">V<sub>T</sub></div>
+                        <div class="set-val" id="dispVt">500</div>
+                    </div>
+                    <div class="set-box" id="btnPi" style="display:none;" onclick="openControl('pi')">
+                        <div class="set-label">P<sub>I</sub></div>
+                        <div class="set-val" id="dispPi">15</div>
+                    </div>
+                    <div class="set-box" onclick="openControl('rr')">
+                        <div class="set-label">f</div>
+                        <div class="set-val" id="dispRr">14</div>
+                    </div>
+                    <div class="set-box" onclick="openControl('peep')">
+                        <div class="set-label">PEEP</div>
+                        <div class="set-val" id="dispPeep">5</div>
+                    </div>
+                    <div class="set-box" onclick="openControl('fio2')">
+                        <div class="set-label">O2 %</div>
+                        <div class="set-val" id="dispFio2">40</div>
+                    </div>
+                    <div class="set-box gray" onclick="openModal('scenModal')">
+                        <div class="set-label" style="color:#aaa;">SCENARIO</div>
+                        <div class="set-val sm" id="dispScen">NORMAL</div>
+                    </div>
+                    <div class="set-box gray" onclick="openModal('modeModal')">
+                        <div class="set-label" style="color:#aaa;">MODE</div>
+                        <div class="set-val sm">SETUP</div>
+                    </div>
+                </div>
+                <div class="action-bar">
+                    <div class="alarm-banner" id="alarmBanner">Normal Operation</div>
+                    <button class="info-btn" style="border-color:#00e5ff;color:#00e5ff;" onclick="openModal('thanksModal')">كلمة شكر</button>
+                    <button class="info-btn" style="border-color:#00e676;color:#00e676;" onclick="openModal('teamModal')">فريق العمل</button>
+                    <button class="exit-btn" onclick="exitToPatients()">EXIT / خروج</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</section>
+
+<!-- MODAL: ADD PATIENT -->
+<div id="addPatientModal" class="modal" onclick="closeModal('addPatientModal')">
+    <div class="modal-content" style="max-width:400px;direction:rtl;" onclick="event.stopPropagation()">
+        <div class="modal-header">اضافة مريض جديد</div>
+        <input type="text" id="newPatName" class="modal-input" placeholder="اسم المريض..." autocomplete="off">
+        <select id="newPatScen" class="modal-select">
+            <option value="normal">Normal</option>
+            <option value="pneumo">Pneumothorax</option>
+            <option value="copd">COPD / Asthma</option>
+            <option value="leak">Circuit Leak</option>
+            <option value="apnea">Apnea</option>
+        </select>
+        <div id="addPatError" style="color:#ff1744;font-size:.9rem;min-height:18px;font-family:'Cairo';"></div>
+        <div class="modal-btns">
+            <button class="btn-cancel" onclick="closeModal('addPatientModal')">الغاء</button>
+            <button class="btn-accept" onclick="addPatient()">حفظ المريض</button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: CONTROL -->
+<div id="ctrlModal" class="modal" onclick="closeModal('ctrlModal')">
+    <div class="modal-content" onclick="event.stopPropagation()">
+        <div class="modal-header" id="ctrlTitle">SETTING</div>
+        <div class="modal-val-display" id="ctrlValDisp">0</div>
+        <input type="range" id="ctrlRange" oninput="updateModalVal(this.value)">
+        <div class="modal-btns">
+            <button class="btn-cancel" onclick="closeModal('ctrlModal')">CLEAR</button>
+            <button class="btn-accept" onclick="saveControl()">ACCEPT</button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: SCENARIO -->
+<div id="scenModal" class="modal" onclick="closeModal('scenModal')">
+    <div class="modal-content" style="max-width:360px;" onclick="event.stopPropagation()">
+        <div class="modal-header">SELECT SCENARIO</div>
+        <button class="scen-btn" onclick="setScenario('normal','NORMAL')">Normal</button>
+        <button class="scen-btn" onclick="setScenario('pneumo','PNEUMOTHORAX')">Pneumothorax</button>
+        <button class="scen-btn" onclick="setScenario('copd','OBSTRUCTION')">Airway Obstruction</button>
+        <button class="scen-btn" onclick="setScenario('leak','LEAK')">Circuit Leak</button>
+        <button class="scen-btn" onclick="setScenario('apnea','APNEA')">Apnea</button>
+        <button class="btn-cancel" style="width:100%;margin-top:8px;" onclick="closeModal('scenModal')">CLOSE</button>
+    </div>
+</div>
+
+<!-- MODAL: MODE -->
+<div id="modeModal" class="modal" onclick="closeModal('modeModal')">
+    <div class="modal-content" style="max-width:360px;" onclick="event.stopPropagation()">
+        <div class="modal-header">VENTILATOR SETUP</div>
+        <button class="scen-btn" onclick="setMode('A/C','VC')">A/C - VC (Volume Control)</button>
+        <button class="scen-btn" onclick="setMode('A/C','PC')">A/C - PC (Pressure Control)</button>
+        <button class="scen-btn" onclick="setMode('SIMV','VC')">SIMV - VC</button>
+        <button class="btn-cancel" style="width:100%;margin-top:8px;" onclick="closeModal('modeModal')">CLOSE</button>
+    </div>
+</div>
+
+<!-- MODAL: THANKS -->
+<div id="thanksModal" class="modal" onclick="closeModal('thanksModal')">
+    <div class="modal-content" onclick="event.stopPropagation()">
+        <div class="modal-header" style="font-family:'Cairo';">شكر وتقدير</div>
+        <div dir="rtl" style="text-align:right;font-family:'Cairo',sans-serif;font-size:1.15rem;line-height:1.9;color:#111;padding:10px;">
+            اتقدم بخالص الشكر والتقدير الى
+            <strong>الدكتورة / الاء مصطفى</strong>
+            على دعمها واشرافها الكريم، وعلى ما قدمته من توجيهات علمية قيمة كان لها بالغ الاثر في اتمام هذا العمل. كما اعرب عن امتناني لجهودها المستمرة وحرصها على اخراج هذا المشروع في افضل صورة.
+        </div>
+        <button class="btn-cancel" style="width:100%;margin-top:14px;background:#000088;color:#fff;font-family:'Cairo';" onclick="closeModal('thanksModal')">اغلاق</button>
+    </div>
+</div>
+
+<!-- MODAL: TEAM -->
+<div id="teamModal" class="modal" onclick="closeModal('teamModal')">
+    <div class="modal-content" style="max-width:620px;" onclick="event.stopPropagation()">
+        <div class="modal-header green">فريق عمل المشروع</div>
+        <div dir="rtl">
+            <ul style="columns:2;list-style:none;padding:12px;line-height:2.2;color:#111;text-align:right;font-family:'Cairo',sans-serif;font-weight:bold;font-size:1rem;">
+                <li>احمد كرم احمد احمد منصور</li>
+                <li>احمد كمال شحاتة رزق ابراهيم</li>
+                <li>احمد محمد فتحي عبده البنا</li>
+                <li>احمد محمود احمد محمود</li>
+                <li>اسلام جابر عبد الهادي الغنيمي</li>
+                <li>اسلام مدحت احمد الشركسي</li>
+                <li>اسماء احمد حسن محمد عوض</li>
+                <li>اسماء سلامة شلبي عبده</li>
+                <li>اسماء علاء عبد الرازق الشيخ</li>
+                <li>اسماء فخري محمد ابراهيم السعدني</li>
+                <li>اسماء مدحت احمد عبد الحميد</li>
+                <li>هدى حمزة سعيد فرج</li>
+                <li>هدى عبد المنعم حامد عبد المولى</li>
+                <li>هدى فؤاد احمد عطية</li>
+            </ul>
+        </div>
+        <button class="btn-cancel" style="width:100%;margin-top:12px;background:#00e676;color:#000;font-family:'Cairo';" onclick="closeModal('teamModal')">اغلاق</button>
+    </div>
+</div>
+
+<script>
+// ============================================================
+//  STATE
+// ============================================================
+let simActive = false;
+let chartsReady = false;
+let charts = {};
+
+let patients = [
+    {id:1, name:'الحج محمد',  scen:'normal', scenLabel:'Normal'       },
+    {id:2, name:'الحج علي',   scen:'pneumo', scenLabel:'Pneumothorax' },
+    {id:3, name:'الحج كريم',  scen:'copd',   scenLabel:'COPD / Asthma'},
+    {id:4, name:'محاكاة حرة', scen:'normal', scenLabel:'Standard Vent'}
+];
+
+let state = {
+    vt:500, rr:14, peep:5, pi:15, fio2:40,
+    compliance:50, resistance:5, leak:0,
+    baseMode:'A/C', ctrlType:'VC'
+};
+
+const wavePts = 250;
+let histP = Array(wavePts).fill(null);
+let histF = Array(wavePts).fill(null);
+let histV = Array(wavePts).fill(null);
+let sweepIdx = 0;
+
+// ============================================================
+//  SCREENS
+// ============================================================
+function switchScreen(id) {
+    document.querySelectorAll('.app-screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+}
+
+function startApp() {
+    switchScreen('splashScreen');
+    setTimeout(() => {
+        switchScreen('patientScreen');
+        renderPatients();
+    }, 5000);
+}
+
+// ============================================================
+//  PATIENTS
+// ============================================================
+function renderPatients() {
+    const grid   = document.getElementById('patientsGrid');
+    const search = document.getElementById('searchInput').value.toLowerCase();
+    grid.innerHTML = '';
+
+    patients
+        .filter(p => p.name.toLowerCase().includes(search))
+        .forEach(p => {
+            const card = document.createElement('div');
+            card.className = 'patient-card';
+            card.innerHTML = `
+                <button class="del-btn" onclick="deletePatient(event,${p.id})">X</button>
+                <div class="patient-name">${p.name}</div>
+                <div class="patient-scen">${p.scenLabel}</div>`;
+            card.addEventListener('click', () => initSimulation(p.name, p.scen));
+            grid.appendChild(card);
+        });
+}
+
+function addPatient() {
+    const name    = document.getElementById('newPatName').value.trim();
+    const scenSel = document.getElementById('newPatScen');
+    const err     = document.getElementById('addPatError');
+    if (!name) { err.textContent = 'X يرجى كتابة اسم المريض'; return; }
+    err.textContent = '';
+    patients.push({ id: Date.now(), name, scen: scenSel.value, scenLabel: scenSel.options[scenSel.selectedIndex].text });
+    document.getElementById('newPatName').value = '';
+    closeModal('addPatientModal');
+    renderPatients();
+}
+
+function deletePatient(event, id) {
+    event.stopPropagation();
+    if (confirm('هل انت متاكد من حذف هذا المريض؟')) {
+        patients = patients.filter(p => p.id !== id);
+        renderPatients();
+    }
+}
+
+// ============================================================
+//  SIMULATION
+// ============================================================
+function initSimulation(name, scen) {
+    document.getElementById('activePatientName').innerText = 'PATIENT: ' + name;
+    const labels = {normal:'NORMAL',pneumo:'PNEUMOTHORAX',copd:'OBSTRUCTION',leak:'LEAK',apnea:'APNEA'};
+    setScenario(scen, labels[scen] || 'NORMAL');
+    simActive = true;
+    switchScreen('ventScreen');
+    if (!chartsReady) { initCharts(); chartsReady = true; }
+}
+
+function exitToPatients() {
+    simActive = false;
+    switchScreen('patientScreen');
+}
+
+// ============================================================
+//  MODALS
+// ============================================================
+function openModal(id)  { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape')
+        document.querySelectorAll('.modal.open').forEach(m => m.classList.remove('open'));
+});
+
+// ============================================================
+//  CONTROLS
+// ============================================================
+let activeCtrl = '';
+const ctrlCfg = {
+    vt:   {title:'TIDAL VOLUME',   min:200, max:800, step:10},
+    pi:   {title:'INSP PRESSURE',  min:5,   max:40,  step:1 },
+    rr:   {title:'RESP RATE (f)',   min:0,   max:40,  step:1 },
+    peep: {title:'PEEP',           min:0,   max:20,  step:1 },
+    fio2: {title:'O2 %',           min:21,  max:100, step:1 }
+};
+
+function openControl(ctrl) {
+    activeCtrl = ctrl;
+    const cfg = ctrlCfg[ctrl];
+    document.getElementById('ctrlTitle').innerText = cfg.title;
+    const r = document.getElementById('ctrlRange');
+    r.min = cfg.min; r.max = cfg.max; r.step = cfg.step; r.value = state[ctrl];
+    updateModalVal(state[ctrl]);
+    openModal('ctrlModal');
+}
+
+function updateModalVal(val) {
+    document.getElementById('ctrlValDisp').innerText = val;
+}
+
+function saveControl() {
+    const val = parseInt(document.getElementById('ctrlRange').value);
+    state[activeCtrl] = val;
+    const key = 'disp' + activeCtrl.charAt(0).toUpperCase() + activeCtrl.slice(1);
+    document.getElementById(key).innerText = val;
+    closeModal('ctrlModal');
+}
+
+// ============================================================
+//  SCENARIO & MODE
+// ============================================================
+function setScenario(type, label) {
+    document.getElementById('dispScen').innerText = label;
+    if      (type==='pneumo'){ state.compliance=15;  state.resistance=5;  state.leak=0;   }
+    else if (type==='copd')  { state.compliance=60;  state.resistance=40; state.leak=0;   }
+    else if (type==='leak')  { state.compliance=50;  state.resistance=5;  state.leak=300; }
+    else if (type==='apnea') { state.compliance=50;  state.resistance=5;  state.leak=0; state.rr=0; document.getElementById('dispRr').innerText='0'; }
+    else                     { state.compliance=50;  state.resistance=5;  state.leak=0;   }
+    closeModal('scenModal');
+}
+
+function setMode(base, type) {
+    state.baseMode = base; state.ctrlType = type;
+    document.getElementById('dispModeHeader').innerText = base;
+    document.getElementById('dispTypeHeader').innerText = type;
+    document.getElementById('modeIndicator').innerText  = base==='A/C' ? 'C' : 'S';
+    document.getElementById('btnVt').style.display = type==='VC' ? 'flex' : 'none';
+    document.getElementById('btnPi').style.display = type==='VC' ? 'none' : 'flex';
+    closeModal('modeModal');
+}
+
+// ============================================================
+//  CHARTS
+// ============================================================
+function initCharts() {
+    function mkChart(id, color, mn, mx) {
+        return new Chart(document.getElementById(id).getContext('2d'), {
+            type: 'line',
+            data: {
+                labels: Array(wavePts).fill(''),
+                datasets: [{
+                    data: [], borderColor: color,
+                    borderWidth: 2.5, pointRadius: 0,
+                    tension: 0.2, spanGaps: false
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false, animation: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { min:mn, max:mx, grid:{color:'#222'}, ticks:{display:false} },
+                    x: { display: false }
+                }
+            }
+        });
+    }
+    charts.p = mkChart('pChart', '#ffee58', 0,   60);
+    charts.f = mkChart('fChart', '#00e676', -80, 80);
+    charts.v = mkChart('vChart', '#00e5ff', 0,   900);
+    requestAnimationFrame(engine);
+}
+
+// ============================================================
+//  ENGINE
+// ============================================================
+function engine() {
+    if (!simActive) { setTimeout(() => requestAnimationFrame(engine), 100); return; }
+
+    const t    = Date.now() / 1000;
+    const rr   = state.rr;
+    const peep = state.peep;
+    let p_val = peep, f_val = 0, v_val = 0;
+
+    if (rr > 0) {
+        const T   = 60 / rr;
+        const Ti  = T / 3;
+        const t_c = t % T;
+        const tau = Math.max(0.2, (state.resistance * state.compliance) / 1000);
+
+        if (state.ctrlType === 'VC') {
+            const flow = (state.vt / 1000) / Ti;
+            if (t_c < Ti) {
+                f_val = flow * 60;
+                v_val = flow * 1000 * t_c;
+                p_val = peep + (v_val / state.compliance) + (flow * state.resistance);
+            } else {
+                const t_e   = t_c - Ti;
+                const p_pk  = peep + (state.vt / state.compliance) + (flow * state.resistance);
+                const v_act = Math.max(0, state.vt - state.leak);
+                p_val = peep + (p_pk - peep) * Math.exp(-t_e / tau);
+                f_val = -(v_act / tau) * Math.exp(-t_e / tau) * 0.06;
+                v_val = v_act * Math.exp(-t_e / tau);
+            }
+        } else {
+            if (t_c < Ti) {
+                p_val = peep + state.pi * (1 - Math.exp(-t_c / 0.05));
+                f_val = ((state.pi * state.compliance) / tau) * Math.exp(-t_c / tau) * 0.06;
+                v_val = state.pi * state.compliance * (1 - Math.exp(-t_c / tau));
+            } else {
+                const t_e   = t_c - Ti;
+                const v_act = Math.max(0, state.pi * state.compliance - state.leak);
+                p_val = peep + state.pi * Math.exp(-t_e / tau);
+                f_val = -(v_act / tau) * Math.exp(-t_e / tau) * 0.06;
+                v_val = v_act * Math.exp(-t_e / tau);
+            }
+        }
+    }
+
+    histP[sweepIdx] = p_val;
+    histF[sweepIdx] = f_val;
+    histV[sweepIdx] = v_val;
+    for (let i = 1; i <= 8; i++) {
+        const g = (sweepIdx + i) % wavePts;
+        histP[g] = histF[g] = histV[g] = null;
+    }
+
+    charts.p.data.datasets[0].data = [...histP]; charts.p.update('none');
+    charts.f.data.datasets[0].data = [...histF]; charts.f.update('none');
+    charts.v.data.datasets[0].data = [...histV]; charts.v.update('none');
+    sweepIdx = (sweepIdx + 1) % wavePts;
+
+    // calculated peaks
+    const flow_pk = rr > 0 ? (state.vt / 1000) / ((60 / rr) / 3) : 0;
+    const pPeak   = state.ctrlType === 'VC'
+        ? peep + (state.vt / state.compliance) + (flow_pk * state.resistance)
+        : peep + state.pi;
+    const vtDisp  = state.ctrlType === 'VC'
+        ? Math.max(0, state.vt - state.leak)
+        : Math.max(0, state.pi * state.compliance - state.leak);
+
+    const safeP  = isNaN(pPeak) ? 0 : Math.round(pPeak);
+    const safeMv = isNaN(vtDisp) ? 0 : (vtDisp * rr) / 1000;
+
+    document.getElementById('monPeak').innerText    = safeP;
+    document.getElementById('monPmean').innerText   = Math.round(peep + (safeP - peep) / 3);
+    document.getElementById('monPeepAct').innerText = peep;
+    document.getElementById('monRR').innerText      = rr;
+    document.getElementById('monVte').innerText     = Math.round(vtDisp);
+    document.getElementById('monMv').innerText      = safeMv.toFixed(1);
+
+    const alarm = document.getElementById('alarmBanner');
+    if (safeP > 35)        { alarm.style.background='#ff1744'; alarm.innerText='HIGH PRESSURE LIMIT'; }
+    else if (state.leak>0) { alarm.style.background='#f39c12'; alarm.innerText='SEVERE CIRCUIT LEAK'; }
+    else if (rr===0)       { alarm.style.background='#ff1744'; alarm.innerText='APNEA ALARM'; }
+    else                   { alarm.style.background='#d35400'; alarm.innerText='Normal Operation'; }
+
+    setTimeout(() => requestAnimationFrame(engine), 20);
+}
+</script>
+</body>
+</html>
